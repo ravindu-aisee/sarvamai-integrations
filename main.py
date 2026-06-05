@@ -20,7 +20,7 @@ job = client.document_intelligence.create_job(
 print(f"Job created: {job.job_id}")
 
 # Upload image
-job.upload_file("image.jpg")
+job.upload_file("images/image.jpg")
 print("Image uploaded")
 
 # Start timing

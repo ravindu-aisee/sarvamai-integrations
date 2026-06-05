@@ -6,6 +6,9 @@
 venv/
 env/
 
+# Images
+images/
+
 # Output files
 output.zip
 output_folder/
