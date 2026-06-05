@@ -1,53 +1,72 @@
-import json
-import zipfile
-import time
+import mimetypes
 import os
-from sarvamai import SarvamAI
+import sys
+import time
+import requests
 from dotenv import load_dotenv
 
-# Load .env file
 load_dotenv()
 
-client = SarvamAI(
-    api_subscription_key=os.environ.get("SARVAM_API_KEY")
-)
+API_KEY = os.environ.get("SARVAM_API_KEY")
+IMAGE_PATH = "images/pants.jpeg"
+PROMPT_TYPE = "describe_image"
+LANGUAGE = None
 
-# Create a document intelligence job
-job = client.document_intelligence.create_job(
-    language="en-IN",
-    output_format="html"
-)
-print(f"Job created: {job.job_id}")
+PROMPT_TYPES = [
+    "default_ocr",
+    "table_to_html",
+    "table_to_markdown",
+    "chart_to_markdown",
+    "chart_to_json",
+    "describe_image",
+    "caption_en",
+    "caption_in",
+    "extract_as_markdown",
+]
 
-# Upload image
-job.upload_file("image.jpg")
-print("Image uploaded")
+LANGUAGES = [
+    "hi-IN", "en-IN", "bn-IN", "gu-IN", "kn-IN", "ml-IN", "mr-IN", "or-IN",
+    "pa-IN", "ta-IN", "te-IN", "ur-IN", "as-IN", "bodo-IN", "doi-IN", "ks-IN",
+    "kok-IN", "mai-IN", "mni-IN", "ne-IN", "sa-IN", "sat-IN", "sd-IN",
+]
 
-# Start timing
-start_time = time.perf_counter()
-job.start()
 
-# Wait for completion
-status = job.wait_until_complete()
-end_time = time.perf_counter()
+def main():
+    print(f"prompt_types: {', '.join(PROMPT_TYPES)}")
+    print(f"languages:    {', '.join(LANGUAGES)}")
+    print()
 
-inference_time = end_time - start_time
-print(f"Job completed with state: {status.job_state}")
-print(f"Inference time: {inference_time:.3f} seconds")
+    with open(IMAGE_PATH, "rb") as f:
+        image_bytes = f.read()
 
-# Download output
-job.download_output("./output.zip")
-print("Output saved to ./output.zip")
+    filename = os.path.basename(IMAGE_PATH)
+    content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
 
-# Extract ZIP
-with zipfile.ZipFile("./output.zip", "r") as z:
-    z.extractall("./output_folder")
+    multipart = [
+        ("file", (filename, image_bytes, content_type)),
+        ("prompt_type", (None, PROMPT_TYPE)),
+    ]
+    if LANGUAGE:
+        multipart.append(("language", (None, LANGUAGE)))
 
-# Read JSON and print caption
-with open("./output_folder/metadata/page_001.json", "r") as f:
-    data = json.load(f)
+    t0 = time.perf_counter()
+    response = requests.post(
+        "https://api.sarvam.ai/vision",
+        headers={"API-Subscription-Key": API_KEY},
+        files=multipart,
+        timeout=60,
+    )
+    elapsed = time.perf_counter() - t0
 
-for block in data["blocks"]:
-    if block["layout_tag"] == "image":
-        caption = block["text"]
-        print("Caption:", caption)
+    print(f"Status: {response.status_code}")
+    print(f"Inference time: {elapsed:.3f}s")
+    if response.ok:
+        import json
+        print(json.dumps(response.json(), indent=2, ensure_ascii=False))
+    else:
+        print(response.text)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
